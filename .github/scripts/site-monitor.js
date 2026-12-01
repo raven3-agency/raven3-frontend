@@ -32,7 +32,7 @@ const EXPIRY_THRESHOLDS  = [60, 30, 7];
 // Dejar null si no se conoce la fecha.
 const SITES = [
   { name: 'NDB Propiedades',         url: 'https://ndbpropiedades.com.ar',          category: 'Inmobiliaria', stakeholderEmail: 'hola@raven3.com.ar', domainExpiry: '2027-04-23' },
-  { name: 'Art1',                    url: 'https://art1.com.ar',                    category: 'Arte',         stakeholderEmail: 'hola@raven3.com.ar', domainExpiry: '2026-04-29' },
+  { name: 'Art1',                    url: 'https://art1.com.ar',                    category: 'Arte',         stakeholderEmail: 'hola@raven3.com.ar', domainExpiry: '2027-04-29' },
   { name: 'Somos Grupos de Mujeres', url: 'https://somosgrupodemujeresmas.ar',       category: 'Comunidad',    stakeholderEmail: 'hola@raven3.com.ar', domainExpiry: null          },
   { name: 'CEA American',            url: 'https://cea-american.com.ar',            category: 'Educación',    stakeholderEmail: 'hola@raven3.com.ar', domainExpiry: null          },
   { name: 'OKOS',                    url: 'https://okos.com.ar',                    category: 'E-commerce',   stakeholderEmail: 'hola@raven3.com.ar', domainExpiry: null          },
@@ -168,7 +168,7 @@ function emailDown(site, result) {
     </div>
   </div>
   <div style="padding:14px 28px;background:#111827;border-top:1px solid rgba(255,255,255,0.05);font-size:11px;color:#334155;">
-    Raven3 Web Monitor · Checks automáticos cada 5 min · Se enviará recordatorio si sigue caído en 4hs
+    Raven3 Web Monitor · Checks automáticos cada 30 min · Se enviará recordatorio si sigue caído en 4hs
   </div>
 </div>`,
   };
@@ -197,7 +197,7 @@ function emailRecovery(site, result) {
     </table>
   </div>
   <div style="padding:14px 28px;background:#111827;border-top:1px solid rgba(255,255,255,0.05);font-size:11px;color:#334155;">
-    Raven3 Web Monitor · Checks automáticos cada 5 min
+    Raven3 Web Monitor · Checks automáticos cada 30 min
   </div>
 </div>`,
   };
@@ -216,9 +216,10 @@ function daysUntilExpiry(dateStr) {
 // Retorna el umbral que debe disparar alerta, o null si no corresponde.
 // Se basa en el último umbral ya notificado (lastExpiryThreshold en state).
 function pendingExpiryThreshold(daysLeft, lastThreshold) {
-  if (daysLeft <= 0)  return lastThreshold === 'expired' ? null : 'expired';
+  if (daysLeft <= 0) return lastThreshold === 'expired' ? null : 'expired';
+  const prev = typeof lastThreshold === 'number' ? lastThreshold : null;
   for (const t of EXPIRY_THRESHOLDS) {
-    if (daysLeft <= t && (lastThreshold === null || lastThreshold > t)) return t;
+    if (daysLeft <= t && (prev === null || prev > t)) return t;
   }
   return null;
 }
@@ -291,6 +292,21 @@ async function main() {
     const cooldownDone  = (Date.now() - lastAlertAt) > ALERT_COOLDOWN_MS;
 
     let newLastAlertAt = prev.lastAlertAt || null;
+    let lastExpiryThreshold = Object.prototype.hasOwnProperty.call(prev, 'lastExpiryThreshold')
+      ? prev.lastExpiryThreshold
+      : null;
+
+    if (site.domainExpiry) {
+      const daysLeft = daysUntilExpiry(site.domainExpiry);
+      const due = pendingExpiryThreshold(daysLeft, lastExpiryThreshold);
+      if (due != null) {
+        const mail = emailDomainExpiry(site, daysLeft);
+        const to = [RAVEN3_EMAIL, ...(site.stakeholderEmail ? [site.stakeholderEmail] : [])];
+        await sendEmail({ to, subject: mail.subject, html: mail.html });
+        lastExpiryThreshold = due;
+        console.log(`  ⚠  ${site.name}: dominio en ${daysLeft} días (aviso ${due})`);
+      }
+    }
 
     if (isDown && (!wasDown || cooldownDone)) {
       const { subject, html } = emailDown(site, result);
@@ -309,6 +325,7 @@ async function main() {
       lastChecked:  now,
       lastAlertAt:  newLastAlertAt,
       downSince:    isDown ? (prev.downSince || now) : null,
+      lastExpiryThreshold,
     };
   }));
 

@@ -21,6 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const chrome = require('./lib/chrome');
 
 const ROOT = path.resolve(__dirname, '..');
 const SITE = 'https://raven3.com.ar';
@@ -633,12 +634,22 @@ function main() {
     const template = read(t.template);
     for (const post of posts) {
       const alt = altUrls(lang, post.slug);
+      const urlEs = alt.es ? alt.es.replace(SITE, '') : '/blog/';
+      const urlEn = alt.en ? alt.en.replace(SITE, '') : '/en/blog/';
       const html = fill(template, {
         HEAD: renderHead(lang, post),
         MAIN: renderMain(lang, post, pickRelated(post, posts)),
         SCRIPT: renderScript(lang),
-        URL_ES: alt.es ? alt.es.replace(SITE, '') : '/blog/',
-        URL_EN: alt.en ? alt.en.replace(SITE, '') : '/en/blog/'
+        URL_ES: urlEs,
+        URL_EN: urlEn,
+        CHROME_HEADER: chrome.renderHeader({
+          lang,
+          esHref: urlEs,
+          enHref: urlEn,
+          active: 'blog',
+          scrolled: true
+        }),
+        CHROME_FOOTER: chrome.renderFooter({ lang })
       });
       write(`${t.dir}/${post.slug}.html`, html);
     }

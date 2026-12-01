@@ -1,5 +1,7 @@
 User-agent: *
 Disallow: /private-directory/
+Disallow: /internal/
+Disallow: /propuesta/
 
 # Semrush Site Audit: no rastrear el blog (límite de páginas del plan)
 User-agent: SiteAuditBot
